@@ -17,8 +17,8 @@ El boot es donde vive todo lo que hace de este hub un puente: **no está en `/sy
 python boot/build_boot.py            # o: python homix.py build
 ```
 
-La salida es **reproducible** (gzip sin fecha, inodos fijos). Con el boot de fábrica del firmware 2022-03 da
-siempre `sha1 35dde817133352d0e43203f295690dc895307340`. Otras versiones de firmware dan su propio hash: cada una conserva su
+La salida es **reproducible** en un mismo PC (gzip sin fecha, inodos fijos). Incluye la clave pública de adb de ese PC, así que
+el sha1 cambia de un PC a otro. Cada firmware conserva su
 kernel, su `init` y su política SELinux, y solo cambian las líneas de abajo. Un boot ya modificado se rechaza.
 
 ## Qué se cambia en el ramdisk
@@ -28,8 +28,9 @@ e inodo fijos para que el resultado sea idéntico).
 
 | Fichero | Acción | Para qué |
 |---|---|---|
-| `default.prop` | parchea | `ro.secure=0`, `ro.debuggable=1`, `ro.adb.secure=0`: adb root sin autorizar ninguna clave |
+| `default.prop` | parchea | `ro.secure=0`, `ro.debuggable=1`, `ro.adb.secure=0`: adb root; en 2022-03 no hace falta clave |
 | `init.rc` | parchea | desactiva los servicios Viva que existan (`disable_services`), quita Dropbear y añade `boot/homix.rc`: anula el adb por red y arranca los tres servicios Homix |
+| `adb_keys` | añade | clave pública de adb del PC que construye la imagen (`~/.android/adbkey.pub`). El `adbd` de 2019-10 la exige |
 | `sbin/homix-zigbee.sh` | añade | puente serie→TCP |
 | `sbin/homix-io.sh` | añade | ToF, botón de mute y LED |
 | `sbin/homix-alexa.sh` | añade | Alexa y su broker TLS |

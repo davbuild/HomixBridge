@@ -90,8 +90,8 @@ alexa/          mosquitto.conf del puente TLS de Alexa
 docs/en, docs/es  ALEXA, BOOT, IMAGEN_LIMPIA (CLEAN_IMAGE), ZIGBEE2MQTT
 ```
 
-La construcción del boot es reproducible: a partir del boot de fábrica (sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`) da siempre
-`35dde817133352d0e43203f295690dc895307340`.
+La construcción del boot es reproducible en un mismo PC. Incluye la clave pública de adb de ese PC, así que su sha1 cambia de un PC a otro.
+El boot de fábrica tiene sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`.
 
 ## Versiones de firmware
 

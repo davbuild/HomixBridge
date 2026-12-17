@@ -33,8 +33,8 @@ De ese volcado completo se cortan las dos particiones que se usan (`python homix
 | `boot_part.img` | BOOTIMG (`mmcblk0p7`) | `0x1D00000` | 16 MB |
 | `android_part.img` | ANDROID (`mmcblk0p19`, ext4) | `0x8000000` | 1 GB |
 
-El boot de fábrica tiene sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`; con él, el boot construido da siempre
-`35dde817133352d0e43203f295690dc895307340`. `base/` no se versiona.
+El boot de fábrica tiene sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`. El boot construido incluye la clave adb de
+tu PC, así que su sha1 es distinto en cada PC. `base/` no se versiona.
 
 ## 2. Construir
 

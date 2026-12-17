@@ -38,7 +38,6 @@ GiB = 1 << 30
 BOOT_OFF, BOOT_SIZE = 0x1D00000, 16 * MiB              # mmcblk0p7
 ANDROID_OFF, ANDROID_SIZE = 0x8000000, 1 * GiB          # mmcblk0p19
 STOCK_BOOT_SHA1 = "01309e94e58fc506176398fc98d53a6cf98a74bf"   # factory boot of the 2022-03 firmware, the tested one
-BUILT_BOOT_SHA1 = "35dde817133352d0e43203f295690dc895307340"   # what build_boot.py gives from the factory boot
 BB = "/system/bin/busybox"
 
 P_BOOT = os.path.join(BASE, "boot_part.img")
@@ -538,11 +537,11 @@ def cmd_build(apk=False):
     if os.path.exists(source):
         os.remove(source)
     say("\n== Building boot.img")
+    adb = which("adb")
+    if adb:
+        capture([adb, "start-server"], 30)   # creates this PC's adb key on first use; build_boot.py puts it in the image
     if run([sys.executable, "-I", os.path.join(ROOT, "boot", "build_boot.py")]).returncode:
         die("boot build failed. If your boot was already modified, use the factory one (see base/README.md).")
-    if sha1_file(P_BOOT) == STOCK_BOOT_SHA1:
-        got = sha1_file(O_BOOT)
-        (ok if got == BUILT_BOOT_SHA1 else warn)("boot.img sha1 %s%s" % (got, "" if got == BUILT_BOOT_SHA1 else " (expected %s)" % BUILT_BOOT_SHA1))
     say("\n== Building the clean system image (this takes a few minutes)")
     if run([sys.executable, "-I", os.path.join(ROOT, "system", "build_system.py")]).returncode:
         die("system build failed")

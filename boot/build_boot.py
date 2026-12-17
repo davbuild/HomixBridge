@@ -8,8 +8,8 @@ Aplica boot/overlay.json sobre el ramdisk original, sea cual sea la version del 
   - default.prop e init.rc se PARCHEAN (adb sin autenticacion, servicios Viva desactivados, Dropbear quitado) y se anade
     boot/homix.rc (servicios Homix, adb solo por USB).
   - archivos nuevos de boot/ramdisk/: sbin/homix-zigbee.sh, sbin/homix-io.sh, sbin/homix-alexa.sh.
-El kernel y la cabecera no se tocan (solo tamano y SHA1 del ramdisk). Salida reproducible (gzip sin fecha): con el firmware
-de 2022-03 el resultado es el boot probado en el hub salvo como se lee el usuario de la app en homix-alexa.sh y que no lleva adb_keys (sha1 35dde817133352d0e43203f295690dc895307340).
+El kernel y la cabecera no se tocan (solo tamano y SHA1 del ramdisk). Ademas se anade adb_keys con la clave publica de adb
+de este PC, asi que la salida es reproducible (gzip sin fecha) en un mismo PC, pero su SHA1 cambia de un PC a otro.
 """
 import sys, os, re, struct, gzip, hashlib, json
 
@@ -86,7 +86,14 @@ if hashlib.sha1(d).hexdigest() != ov['tested_boot_sha1']:
 ents_i = names.index
 ents[ents_i('default.prop')]['data'] = patch_props(get('default.prop'), ov['props'])
 ents[ents_i('init.rc')]['data'] = patch_rc(get('init.rc'), ov, extra)
+# The adb public key of THIS PC goes into the ramdisk (never into the repository): the adbd of the 2019 firmware asks for a
+# known key even with ro.adb.secure=0.
+key_path = os.path.join(os.environ.get('ANDROID_USER_HOME') or os.path.join(os.path.expanduser('~'), '.android'), 'adbkey.pub')
+if not os.path.isfile(key_path):
+    sys.exit('falta %s: ejecuta "adb start-server" una vez para crear la clave de este PC' % key_path)
 trailer = ents.pop()
+assert 'adb_keys' not in names, 'ya existe: adb_keys'
+ents.append(dict(ino=0, mode=0o100644, uid=0, gid=0, nl=1, mt=ents[0]['mt'], dmj=0, dmn=0, rmj=0, rmn=0, ck=0, name='adb_keys', data=open(key_path, 'rb').read()))
 for a in ov['add']:
     assert a['name'] not in names, 'ya existe: ' + a['name']
     ents.append(dict(ino=a['ino'], mode=int(a['mode'], 8), uid=0, gid=0, nl=1, mt=ents[0]['mt'], dmj=0, dmn=0, rmj=0, rmn=0, ck=0, name=a['name'], data=rd_file(a['name'])))

@@ -33,8 +33,8 @@ The two partitions that are used are cut from that full dump (`python homix.py e
 | `boot_part.img` | BOOTIMG (`mmcblk0p7`) | `0x1D00000` | 16 MB |
 | `android_part.img` | ANDROID (`mmcblk0p19`, ext4) | `0x8000000` | 1 GB |
 
-The factory boot has sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`; from it the built boot is always
-`35dde817133352d0e43203f295690dc895307340`. `base/` is not versioned.
+The factory boot has sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`. The built boot includes your PC's adb
+key, so its sha1 is different on every PC. `base/` is not versioned.
 
 ## 2. Build
 

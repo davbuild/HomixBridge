@@ -28,5 +28,4 @@ dd if=homix_emmc_full.bin of=base/boot_part.img    bs=4096 skip=$((0x1D00000/409
 dd if=homix_emmc_full.bin of=base/android_part.img bs=1M   skip=128 count=1024
 ```
 
-Reference / Referencia: factory boot sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf` → `python homix.py build` gives
-`35dde817133352d0e43203f295690dc895307340`.
+Reference / Referencia: factory boot sha1 `01309e94e58fc506176398fc98d53a6cf98a74bf`.
