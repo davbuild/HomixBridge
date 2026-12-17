@@ -1,0 +1,24 @@
+
+# Added by HomixBridge: Zigbee NCP (/dev/ttyS0) -> TCP 6638 for Zigbee2MQTT
+service HomixZigbee /sbin/homix-zigbee.sh serve
+    class late_start
+    user root
+
+# Added by HomixBridge: ToF + boton/LED de mute (E/S root)
+service HomixIO /sbin/homix-io.sh
+    class late_start
+    user root
+
+# Added by HomixBridge: Alexa (viva-alexa) + mosquitto TLS local
+service HomixAlexa /sbin/homix-alexa.sh
+    class late_start
+    user root
+
+# Added by HomixBridge: HomixNoNetAdb - adb solo por USB (build.prop de /system fija el puerto TCP 5555)
+on property:service.adb.tcp.port=5555
+    setprop service.adb.tcp.port 0
+
+on property:sys.boot_completed=1
+    setprop service.adb.tcp.port 0
+    setprop persist.adb.tcp.port 0
+    restart adbd

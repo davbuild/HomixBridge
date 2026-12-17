@@ -1,0 +1,19 @@
+Homix Bridge
+Copyright (C) 2026 davbuild - original author / autor original
+https://github.com/davbuild/HomixBridge
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+It is distributed WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. See the LICENSE file.
+
+Additional term under section 7(b) of the GPL version 3
+-------------------------------------------------------
+You must preserve this notice, and name davbuild as the original author of Homix Bridge, in every copy and modified
+version that you convey, and in the Appropriate Legal Notices displayed by it. Modified versions must say that they
+have been changed and must not present themselves as the original.
+
+Third-party files
+-----------------
+system/apps/Launcher3.apk, Settings.apk and SystemUI.apk are built from the Android Open Source Project. They keep their
+own license (Apache License 2.0) and are not covered by the terms above.

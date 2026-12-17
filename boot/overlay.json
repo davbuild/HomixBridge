@@ -1,0 +1,39 @@
+{
+  "descripcion": "Cambios sobre el ramdisk del boot original (base/boot_part.img). default.prop e init.rc se parchean; los archivos nuevos estan en boot/ramdisk/.",
+  "tested_boot_sha1": "01309e94e58fc506176398fc98d53a6cf98a74bf",
+  "props": {
+    "ro.secure": "0",
+    "ro.debuggable": "1",
+    "ro.adb.secure": "0"
+  },
+  "disable_services": [
+    "VivaZigbeeHost",
+    "VivaBuiltIn",
+    "Alexa",
+    "Mosquitto"
+  ],
+  "remove_services": [
+    "Dropbear"
+  ],
+  "drop_lines": [
+    "/data/misc/dropbear",
+    "# Make dropbear folders"
+  ],
+  "add": [
+    {
+      "name": "sbin/homix-zigbee.sh",
+      "mode": "0100750",
+      "ino": 300047
+    },
+    {
+      "name": "sbin/homix-io.sh",
+      "mode": "0100750",
+      "ino": 300048
+    },
+    {
+      "name": "sbin/homix-alexa.sh",
+      "mode": "0100750",
+      "ino": 300049
+    }
+  ]
+}

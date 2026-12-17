@@ -1,0 +1,94 @@
+#!/system/bin/sh
+# HomixBridge, 2019 firmware: there is no MQTT broker. homix-alexa.sh keeps "mosquitto" running and starts it before
+# Alexa, so it takes that place: it uses SampleApp's two pipes, forwards the mute switch and turns what SampleApp says into two small files that
+# the HomixBridge app can read:  /dev/homix/alexa_state (pending | authorized | closed)  and  /dev/homix/alexa_code
+A=/data/local/avs
+D=/data/app/avs
+H=/dev/homix
+BB=/system/bin/busybox
+mkdir -p $D/databases $H
+for f in toAvs fromAvs; do
+  [ -p $D/$f ] || { rm -f $D/$f; $BB mkfifo $D/$f; }
+  chmod 600 $D/$f                     # only root: SampleApp's output can carry account data
+done
+exec 5<>$D/fromAvs                    # read+write: opening never blocks, whoever comes first
+# toAvs is NOT kept open: SampleApp only gets an order when the writer closes the pipe
+umask 077
+[ -f $A/fromavs.log ] && [ $($BB wc -c < $A/fromavs.log) -gt 1000000 ] && : > $A/fromavs.log
+echo "--- $($BB date)" >> $A/fromavs.log
+[ -f $A/alexa.out ] || : > $A/alexa.out
+
+put() { echo "$2" > $H/$1.tmp && chmod 644 $H/$1.tmp && $BB mv $H/$1.tmp $H/$1; }
+
+# what SampleApp says: "cblcode amazon.com/code XXXXXX". Lines with a token are not logged.
+while read -r line <&5; do
+  case "$line" in
+    cblcode*) put alexa_code "${line##* }"; put alexa_state pending; echo "$line" >> $A/fromavs.log ;;
+    token*) ;;
+    # SampleApp owns the microphone: its mute state wins over homix-io's own toggle of the same button (red LED, app, HA)
+    "micmute true")  echo 1 > $H/mic_mute; echo 1 > $H/mic_ack; echo "$line" >> $A/fromavs.log ;;
+    "micmute false") echo 0 > $H/mic_mute; echo 0 > $H/mic_ack; echo "$line" >> $A/fromavs.log ;;
+    *) echo "$line" >> $A/fromavs.log ;;
+  esac
+done &
+
+samplepid() { ps | $BB grep '/SampleApp$' | $BB awk '{print $2}'; }
+
+# signed in = the connection with Amazon is up (it only connects with a valid token)
+$BB tail -n 0 -f $A/alexa.out | while read -r line; do
+  case "$line" in
+    *"Connection state changed: CONNECTED"*) put alexa_state authorized; put alexa_code ""; sleep 2; samplepid > $H/alexa_ready; rm -f $H/mic_ack ;;    # ready: apply the mute switch
+  esac
+done &
+
+# language: the app writes a code to /dev/homix/alexa_locale. Only these values are accepted (the file is writable by all).
+CFG=/system/etc/viva-avs/AlexaClientSDKConfig.json
+cur=; [ -f $A/locale ] && read -r cur < $A/locale
+[ -n "$cur" ] || cur=$($BB sed -n 's/.*"defaultLocale":"\([^"]*\)".*/\1/p' $CFG)
+echo "$cur" > $H/alexa_locale; chmod 666 $H/alexa_locale
+
+stopalexa() { for p in $(samplepid); do kill $p; done; }   # HomixAlexa relaunches it
+
+setlang() {
+  case "$1" in es-ES|es-MX|es-US|en-US|en-GB|de-DE|fr-FR|it-IT|pt-BR) ;; *) return 1 ;; esac
+  $BB sed "s/\"defaultLocale\":\"[^\"]*\"/\"defaultLocale\":\"$1\"/" $CFG > $A/config.json || return 1
+  echo "$1" > $A/locale
+  rm -f $D/databases/deviceSettings.db     # the stored setting wins over the default: drop it
+  stopalexa
+}
+
+# mute: the app (Home Assistant) and the button write /dev/homix/mic_mute; "mt" = mute, "mf" = unmute.
+# This SampleApp ABORTS when it is unmuted (its own bug, the hardware button too) and HomixAlexa relaunches it unmuted.
+# Orders only go to a process that has already connected: one sent while it restarts would be lost or come late.
+order() {
+  p=$(samplepid); r=; [ -f $H/alexa_ready ] && read -r r < $H/alexa_ready
+  [ -n "$p" ] && [ "$p" = "$r" ] || return 1
+  ( echo "$1" > $D/toAvs ) &
+}
+rm -f $H/mic_ack $H/alexa_ready
+mpid=; muted=0; sends=0; t=0
+
+while true; do
+  read -r mute < $H/mic_mute
+  if [ "$mute" = 1 ]; then
+    pid=$(samplepid)
+    [ "$pid" != "$mpid" ] && { sends=0; t=0; }        # new process (or first time): mute it
+    mpid=$pid; muted=1
+    ack=; [ -f $H/mic_ack ] && read -r ack < $H/mic_ack
+    # an order can get lost without any error: repeat it (3 times at most) until SampleApp answers "micmute true"
+    if [ "$ack" != 1 ] && [ $sends -lt 3 ] && [ $((t % 4)) = 0 ]; then order mt && sends=$((sends + 1)); fi
+    t=$((t + 1))
+  elif [ "$muted" = 1 ]; then
+    # exactly one "mf" (each order beeps). None if SampleApp has already restarted: it comes up unmuted. The hardware
+    # button unmutes SampleApp by itself, which closes it within a second, so wait before looking.
+    sleep 2
+    [ "$(samplepid)" = "$mpid" ] && order mf
+    muted=0; mpid=; rm -f $H/mic_ack
+  fi
+  read -r want < $H/alexa_locale
+  if [ -n "$want" ] && [ "$want" != "$cur" ]; then
+    if setlang "$want"; then cur=$want; echo "locale $want" >> $A/fromavs.log; else echo "$cur" > $H/alexa_locale; fi
+  fi
+  [ -f $A/loggedout ] && { put alexa_state closed; put alexa_code ""; }
+  sleep 1
+done

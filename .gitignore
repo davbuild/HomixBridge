@@ -1,0 +1,18 @@
+# Manufacturer images (your own backup) and build outputs
+base/*
+!base/README.md
+dist/
+apk/build/
+*.keystore
+__pycache__/
+*.pyc
+.codegraph/
+platform-tools/
+backup/
+.tools/
+# dumps and test files taken from a hub: never publish them
+*.bin
+*.img
+*.bak
+hwparam.json
+.state

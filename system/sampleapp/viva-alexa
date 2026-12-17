@@ -1,0 +1,7 @@
+#!/system/bin/sh
+# HomixBridge, firmware whose Alexa is Amazon's SampleApp (2019). homix-alexa.sh starts "viva-alexa": this is it.
+# SampleApp stays in /system (it has fixed paths there). exec: killing this process stops SampleApp itself.
+export LD_LIBRARY_PATH=/system/etc/viva-avs/lib
+C=/system/etc/viva-avs/AlexaClientSDKConfig.json
+[ -f /data/local/avs/config.json ] && C=/data/local/avs/config.json   # written by "mosquitto" when a language is chosen
+exec /system/bin/SampleApp $C WARN

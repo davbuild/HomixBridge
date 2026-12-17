@@ -1,0 +1,67 @@
+{
+  "descripcion": "Cambios sobre la particion ANDROID original (/system). Rutas relativas a /system. Los APK a instalar estan en system/apps/.",
+
+  "alexa_payload": {
+    "descripcion": "Se extraen ANTES de borrar y se empaquetan en dist/alexa_payload.tar; scripts/install_data.sh los pone en /data/local/avs del hub.",
+    "files": [
+      {"src": "bin/viva-alexa",                            "dst": "viva-alexa"},
+      {"src": "etc/viva-avs/AlexaClientSDKConfig.json",    "dst": "AlexaClientSDKConfig.json"},
+      {"src": "etc/viva-avs/lib",                          "dst": "lib"},
+      {"src": "vendor/viva-avs",                           "dst": "models"},
+      {"src": "vendor/viva/mosquitto/bin/mosquitto",       "dst": "mosquitto"},
+      {"src": "vendor/viva/mosquitto/lib",                 "dst": "mlib"},
+      {"src": "vendor/viva/mosquitto/openssl.conf",        "dst": "openssl.conf"}
+    ]
+  },
+
+  "sample_app": {
+    "descripcion": "Firmware (2019) cuya Alexa es SampleApp, sin viva-alexa: usa rutas fijas de /system, asi que se conserva ahi y el payload son dos scripts de system/sampleapp/.",
+    "keep": ["bin/SampleApp", "etc/viva-avs", "vendor/viva-avs"],
+    "needs": ["bin/uart_cfg", "bin/cacert.pem"],
+    "payload": ["viva-alexa", "mosquitto"]
+  },
+
+  "viva_alexa_keep": {
+    "descripcion": "viva-alexa lee de rutas fijas de /system los modelos de voz y model.properties: se conservan. El fichero de actualizacion del chip de audio (D5P*) NO: sin el, Alexa no reprograma el chip.",
+    "vendor/viva-avs": "AM_*.bin",
+    "vendor/viva": "model.properties"
+  },
+
+  "remove": [
+    "priv-app/VivaGatewayClient",
+    "priv-app/VivaLauncher",
+    "bin/viva-alexa",
+    "bin/SampleApp",
+    "bin/viva-built-in",
+    "bin/viva-zigbee-host",
+    "bin/start-builtin.sh",
+    "bin/start-zigbee.sh",
+    "bin/start_alexa.sh",
+    "bin/start-mosquitto.sh",
+    "bin/dropbear",
+    "bin/dropbearkey",
+    "bin/start-dropbear.sh",
+    "vendor/viva",
+    "vendor/viva-avs",
+    "etc/viva-avs",
+    "lib/libviva-dbus.so",
+    "lib/libviva-dbus.so.1",
+    "lib/libviva-dbus.so.1.1.0"
+  ],
+
+  "install": [
+    {"src": "apps/SystemUI.apk",    "dst": "priv-app/SystemUI/SystemUI.apk"},
+    {"src": "apps/Settings.apk",    "dst": "priv-app/Settings/Settings.apk"},
+    {"src": "apps/Launcher3.apk",   "dst": "priv-app/Launcher3/Launcher3.apk"},
+    {"src": "apps/HomixBridge.apk", "dst": "priv-app/HomixBridge/HomixBridge.apk"}
+  ],
+
+  "build_prop_append": [
+    "",
+    "# Homix: adb solo por USB y barra de navegacion de Android",
+    "persist.service.adb.enable=1",
+    "persist.service.debuggable=1",
+    "persist.sys.usb.config=adb",
+    "qemu.hw.mainkeys=0"
+  ]
+}
