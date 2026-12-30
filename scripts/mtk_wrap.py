@@ -3,8 +3,9 @@
   - serial handshake: the preloader answers "READY" and echoes our sync bytes; mtkclient's handshake has no time limit and
     leaves the echoes in the buffer (-> "Sync error").
   - reads wait up to 10 s instead of 20 ms: the download agent can be slow to answer.
-  - the agent sends a few bytes more than mtkclient reads after the flash info: they are discarded.
-  - Windows: port settings are not re-applied on every read (it blocked for 180 s), and reads run at 5 MB/s instead of 0.5.
+  - the agent sends a few bytes more than mtkclient reads after the flash info: they are discarded (both pyserial and libusb).
+  - reads send host flag 0x0B instead of 0x0C: with 0x0C this DA splits every 1 MB block into 1 KB USB transfers (~0.5 MB/s).
+  - Windows: port settings are not re-applied on every read (it blocked for 180 s).
 """
 import os
 import sys
@@ -71,15 +72,66 @@ _flash_info = DALegacy.read_flash_info
 
 def read_flash_info(self):
     # This agent sends a few bytes more than mtkclient reads; left in the buffer they are taken as the next command's answer.
-    ok = _flash_info(self)
-    dev = self.mtk.port.cdc.device
-    dev.timeout = 0.3
-    extra = b""
+    cdc = self.mtk.port.cdc
+    if getattr(cdc, "is_serial", False):
+        ok = _flash_info(self)
+        dev = cdc.device
+        dev.timeout = 0.3
+        extra = b""
+        while True:
+            chunk = dev.read(512)
+            if not chunk:
+                break
+            extra += chunk
+        if extra:
+            print("[da] discarded %d trailing bytes: %s" % (len(extra), extra.hex()), flush=True)
+        return ok
+
+    # libusb/pyusb: bulk IN reads must request wMaxPacketSize bytes, otherwise a packet larger than the small field
+    # size requested by _flash_info (e.g. PassInfo + trailing bytes) triggers LIBUSB_ERROR_OVERFLOW and drops data.
+    import usb.core
+
+    ep_in = cdc.EP_IN
+    maxpkt = ep_in.wMaxPacketSize or 512
+    buf = bytearray()
+    orig_usbread = self.usbread
+
+    def read_pkt(timeout_ms):
+        try:
+            return ep_in.read(maxpkt, timeout=timeout_ms)
+        except usb.core.USBTimeoutError:
+            return b""
+        except usb.core.USBError as e:
+            if "timed out" in str(e.strerror).lower():
+                return b""
+            raise
+
+    def buffered_usbread(resplen=None, maxtimeout=100, w_max_packet_size=None):
+        if resplen is None:
+            resplen = maxpkt
+        if resplen <= 0:
+            return b""
+        while len(buf) < resplen:
+            chunk = read_pkt(10000)
+            if not chunk:
+                break
+            buf.extend(chunk)
+        out = bytes(buf[:resplen])
+        del buf[:resplen]
+        return out
+
+    self.usbread = buffered_usbread
+    try:
+        ok = _flash_info(self)
+    finally:
+        self.usbread = orig_usbread
+
+    extra = bytearray(buf)
     while True:
-        chunk = dev.read(512)
+        chunk = read_pkt(300)
         if not chunk:
             break
-        extra += chunk
+        extra.extend(chunk)
     if extra:
         print("[da] discarded %d trailing bytes: %s" % (len(extra), extra.hex()), flush=True)
     return ok
@@ -94,17 +146,21 @@ def readflash(self, addr, length, filename, parttype=None, display=True):
     if hasattr(dev, "set_buffer_size"):
         dev.set_buffer_size(rx_size=0x200000, tx_size=0x10000)   # Windows: pyserial asks the driver for only 4 KB
     plain_write, last = self.usbwrite, [b""]
-    if sys.platform == "win32":
-        # mtkclient always announces a Linux host (0x0C) in the read command; SP Flash Tool on Windows sends 0x0B.
-        def host_write(data, *a):
-            if data == b"\x0C" and last[0] == self.Cmd.READ_CMD:
-                data = b"\x0B"
-            last[0] = data
-            return plain_write(data, *a)
-        self.usbwrite = host_write
+
+    # mtkclient announces a Linux host (0x0C) in READ_CMD; this DA only sends full 1 MB bulk transfers for 0x0B
+    # (for 0x0C it loops in 1 KB chunks, capping reads around ~500 KB/s even over USB 2.0 High Speed).
+    def host_write(data, *a):
+        if data == b"\x0C" and last[0] == self.Cmd.READ_CMD:
+            data = b"\x0B"
+        last[0] = data
+        return plain_write(data, *a)
+
+    self.usbwrite = host_write
     t = time.time()
-    r = _readflash(self, addr, length, filename, parttype, display)
-    self.usbwrite = plain_write
+    try:
+        r = _readflash(self, addr, length, filename, parttype, display)
+    finally:
+        self.usbwrite = plain_write
     if filename and os.path.isfile(filename):
         size = os.path.getsize(filename)
         print("\n[speed] %.1f MB in %.1fs = %.0f KB/s" % (size / 1e6, time.time() - t, size / 1e3 / max(time.time() - t, 0.001)), flush=True)

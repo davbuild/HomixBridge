@@ -35,7 +35,12 @@ def make_script(ov, sums, tar_name):
     s = ["set -e", "export DEBIAN_FRONTEND=noninteractive",
          "command -v setfattr >/dev/null 2>&1 && command -v e2fsck >/dev/null 2>&1 || "
          "{ apt-get update -qq >/dev/null 2>&1; apt-get install -y -qq e2fsprogs attr >/dev/null 2>&1; }",
-         "mkdir -p /mnt/s", "mount -o loop /img/OUT /mnt/s", "cd /mnt/s",
+         "mkdir -p /mnt/s",
+         # Inside a Docker container udev does not run, so a newly allocated /dev/loopN may not exist in /dev yet.
+         "ld=$(losetup -f 2>/dev/null || true); "
+         "case \"$ld\" in /dev/loop[0-9]*) [ -b \"$ld\" ] || mknod -m 660 \"$ld\" b 7 \"${ld#/dev/loop}\" 2>/dev/null || true ;; "
+         "*) for i in 0 1 2 3 4 5 6 7; do [ -b /dev/loop$i ] || mknod -m 660 /dev/loop$i b 7 $i 2>/dev/null || true; done ;; esac",
+         "mount -o loop /img/OUT /mnt/s", "cd /mnt/s",
          "label() { setfattr -n security.selinux -v 0s$(printf '%s\\0' %s | base64) \"$1\" 2>/dev/null || echo \"aviso: sin etiqueta SELinux en $1\"; }" % ('%s', q(LABEL)),
          "echo '== Extrayendo payload de Alexa'", "rm -rf /tmp/p; mkdir -p /tmp/p",
          "if [ -e bin/SampleApp ] && [ ! -e bin/viva-alexa ]; then sa=1; else sa=0; fi"]
