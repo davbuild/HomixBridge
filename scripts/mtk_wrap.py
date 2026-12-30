@@ -4,7 +4,8 @@
     leaves the echoes in the buffer (-> "Sync error").
   - reads wait up to 10 s instead of 20 ms: the download agent can be slow to answer.
   - the agent sends a few bytes more than mtkclient reads after the flash info: they are discarded (both pyserial and libusb).
-  - Windows: port settings are not re-applied on every read (it blocked for 180 s), and reads run at 5 MB/s instead of 0.5.
+  - reads send host flag 0x0B instead of 0x0C: with 0x0C this DA splits every 1 MB block into 1 KB USB transfers (~0.5 MB/s).
+  - Windows: port settings are not re-applied on every read (it blocked for 180 s).
 """
 import os
 import sys
@@ -145,17 +146,21 @@ def readflash(self, addr, length, filename, parttype=None, display=True):
     if hasattr(dev, "set_buffer_size"):
         dev.set_buffer_size(rx_size=0x200000, tx_size=0x10000)   # Windows: pyserial asks the driver for only 4 KB
     plain_write, last = self.usbwrite, [b""]
-    if sys.platform == "win32":
-        # mtkclient always announces a Linux host (0x0C) in the read command; SP Flash Tool on Windows sends 0x0B.
-        def host_write(data, *a):
-            if data == b"\x0C" and last[0] == self.Cmd.READ_CMD:
-                data = b"\x0B"
-            last[0] = data
-            return plain_write(data, *a)
-        self.usbwrite = host_write
+
+    # mtkclient announces a Linux host (0x0C) in READ_CMD; this DA only sends full 1 MB bulk transfers for 0x0B
+    # (for 0x0C it loops in 1 KB chunks, capping reads around ~500 KB/s even over USB 2.0 High Speed).
+    def host_write(data, *a):
+        if data == b"\x0C" and last[0] == self.Cmd.READ_CMD:
+            data = b"\x0B"
+        last[0] = data
+        return plain_write(data, *a)
+
+    self.usbwrite = host_write
     t = time.time()
-    r = _readflash(self, addr, length, filename, parttype, display)
-    self.usbwrite = plain_write
+    try:
+        r = _readflash(self, addr, length, filename, parttype, display)
+    finally:
+        self.usbwrite = plain_write
     if filename and os.path.isfile(filename):
         size = os.path.getsize(filename)
         print("\n[speed] %.1f MB in %.1fs = %.0f KB/s" % (size / 1e6, time.time() - t, size / 1e3 / max(time.time() - t, 0.001)), flush=True)
